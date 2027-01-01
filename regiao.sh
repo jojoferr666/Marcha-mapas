@@ -4,7 +4,8 @@
 set -euo pipefail
 f=$1; nome=$2; de=$3; ohm=()
 mkdir -p saida
-vai() { curl -fsSL --retry 6 --retry-delay 60 --retry-all-errors -A 'Marcha-mapas (+https://github.com/jojoferr666/Marcha-mapas)' "$@"; }
+# código 7: a Geofabrik recusa a rede desta máquina, e insistir daqui não adianta. Repete-se noutra altura, com «Só as regiões que falharam»
+vai() { curl -fsSL --retry 2 --retry-delay 20 --retry-all-errors -A 'Marcha-mapas (+https://github.com/jojoferr666/Marcha-mapas)' "$@"; }
 case $de in
   *.pbf) cp "$de" entrada.osm.pbf ;;
   ohm)

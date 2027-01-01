@@ -18,6 +18,7 @@ No Marcha: **NIMBY Rails › Criar no jogo**, e em «De onde vêm as vias» esco
 ## Se alguma coisa falhar
 
 - Uma região a vermelho não estraga as outras. Fica o mapa do mês anterior.
+- **Process completed with exit code 7**: a Geofabrik recusou a ligação da máquina que o GitHub emprestou. Não é do país nem do mapa; noutra tentativa calha outra máquina.
 - Para repetir só as que falharam: **Actions › Fazer os mapas › Run workflow**, põe um visto em **Só as regiões que falharam ou ainda faltam** e carrega em **Run workflow**. Não uses o **Re-run failed jobs**: a página final costuma dar erro nas repetições.
 - O total tem de ficar abaixo de 1 GB, o limite do Pages. Se passar de 950 MB, a execução para e avisa.
 - Para juntar ou tirar um país, muda `regioes.json`.
