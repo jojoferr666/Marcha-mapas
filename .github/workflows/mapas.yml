@@ -23,8 +23,10 @@ jobs:
       - id: l
         env:
           SO: ${{ inputs.so }}
+          SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
-          [ -f indice.json ] || echo '{"regioes":[]}' > indice.json
+          echo '{"regioes":[]}' > indice.json
+          if [ "$SO" = true ]; then curl -fsSL --retry 4 --retry-all-errors -o indice.json "$SITE/indice.json" || { echo "::error::Não consegui ler $SITE/indice.json. Corre primeiro sem o visto."; exit 1; }; fi
           R=$(jq -c --arg so "$SO" --slurpfile i indice.json '($i[0].regioes | map(.f)) as $tem | ($i[0].falharam // []) as $mal | map(select($so != "true" or (.f | IN($tem[]) | not) or (.f | IN($mal[]))))' regioes.json)
           echo "Vou fazer: $(jq -r 'map(.nome) | join(", ")' <<< "$R")"
           echo "regioes=$R" >> "$GITHUB_OUTPUT"
@@ -85,4 +87,4 @@ jobs:
           git config user.name 'github-actions[bot]'
           git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
           git add indice.json
-          git diff --cached --quiet || { git commit -qm 'Mapas novos'; git push; }
+          git diff --cached --quiet || { git commit -qm 'Mapas novos'; git pull -q --rebase; git push; } # alguém pode ter mudado ficheiros entretanto
