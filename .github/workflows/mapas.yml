@@ -1,0 +1,74 @@
+name: Fazer os mapas
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '23 3 2 * *' # no dia 2 de cada mês
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+concurrency: mapas
+jobs:
+  lista:
+    runs-on: ubuntu-latest
+    outputs:
+      regioes: ${{ steps.l.outputs.regioes }}
+    steps:
+      - uses: actions/checkout@v7
+      - id: l
+        run: echo "regioes=$(jq -c . regioes.json)" >> "$GITHUB_OUTPUT"
+  regiao:
+    needs: lista
+    name: ${{ matrix.r.nome }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 120
+    continue-on-error: true
+    strategy:
+      fail-fast: false
+      max-parallel: 3 # a Geofabrik é um serviço gratuito: poucas descargas de cada vez
+      matrix:
+        r: ${{ fromJSON(needs.lista.outputs.regioes) }}
+    steps:
+      - uses: actions/checkout@v7
+      - run: sudo apt-get update -q && sudo apt-get install -yq osmium-tool
+      - run: python3 -m venv ~/v && ~/v/bin/pip install -q osmium==4.* pmtiles==3.*
+      - env:
+          F: ${{ matrix.r.f }}
+          NOME: ${{ matrix.r.nome }}
+          DE: ${{ matrix.r.de }}
+        run: PATH=~/v/bin:$PATH bash regiao.sh "$F" "$NOME" "$DE"
+      - uses: actions/upload-artifact@v7
+        with:
+          name: mapa-${{ matrix.r.f }}
+          path: saida/
+          retention-days: 1
+          if-no-files-found: error
+  site:
+    needs: regiao
+    if: ${{ !cancelled() }}
+    runs-on: ubuntu-latest
+    environment:
+      name: github-pages
+      url: ${{ steps.p.outputs.page_url }}
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/configure-pages@v6
+        id: c
+      - uses: actions/download-artifact@v8
+        with:
+          pattern: mapa-*
+          path: site
+          merge-multiple: true
+      - run: mkdir -p site && python3 junta.py site "${{ steps.c.outputs.base_url }}"
+      - uses: actions/upload-pages-artifact@v5
+        with:
+          path: site
+      - uses: actions/deploy-pages@v5
+        id: p
+      - name: Guardar o índice, para o GitHub não desligar o trabalho mensal por falta de atividade
+        run: |
+          cp site/indice.json indice.json
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git add indice.json
+          git diff --cached --quiet || { git commit -qm 'Mapas novos'; git push; }
