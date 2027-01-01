@@ -1,6 +1,11 @@
 name: Fazer os mapas
 on:
   workflow_dispatch:
+    inputs:
+      so:
+        description: Só as regiões que falharam ou ainda faltam
+        type: boolean
+        default: false
   schedule:
     - cron: '23 3 2 * *' # no dia 2 de cada mês
 permissions:
@@ -16,9 +21,16 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - id: l
-        run: echo "regioes=$(jq -c . regioes.json)" >> "$GITHUB_OUTPUT"
+        env:
+          SO: ${{ inputs.so }}
+        run: |
+          [ -f indice.json ] || echo '{"regioes":[]}' > indice.json
+          R=$(jq -c --arg so "$SO" --slurpfile i indice.json '($i[0].regioes | map(.f)) as $tem | ($i[0].falharam // []) as $mal | map(select($so != "true" or (.f | IN($tem[]) | not) or (.f | IN($mal[]))))' regioes.json)
+          echo "Vou fazer: $(jq -r 'map(.nome) | join(", ")' <<< "$R")"
+          echo "regioes=$R" >> "$GITHUB_OUTPUT"
   regiao:
     needs: lista
+    if: ${{ needs.lista.outputs.regioes != '[]' }}
     name: ${{ matrix.r.nome }}
     runs-on: ubuntu-latest
     timeout-minutes: 120
@@ -45,7 +57,7 @@ jobs:
           if-no-files-found: error
   site:
     needs: regiao
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && needs.regiao.result != 'skipped' }}
     runs-on: ubuntu-latest
     environment:
       name: github-pages
@@ -59,7 +71,9 @@ jobs:
           pattern: mapa-*
           path: site
           merge-multiple: true
-      - run: mkdir -p site && python3 junta.py site "${{ steps.c.outputs.base_url }}"
+      - env:
+          SO: ${{ inputs.so }}
+        run: mkdir -p site && python3 junta.py site "${{ steps.c.outputs.base_url }}"
       - uses: actions/upload-pages-artifact@v5
         with:
           path: site

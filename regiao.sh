@@ -4,7 +4,7 @@
 set -euo pipefail
 f=$1; nome=$2; de=$3; ohm=()
 mkdir -p saida
-vai() { curl -fsSL --retry 4 --retry-delay 30 --retry-all-errors -A 'Marcha-mapas (+https://github.com/jojoferr666/Marcha-mapas)' "$@"; }
+vai() { curl -fsSL --retry 6 --retry-delay 60 --retry-all-errors -A 'Marcha-mapas (+https://github.com/jojoferr666/Marcha-mapas)' "$@"; }
 case $de in
   *.pbf) cp "$de" entrada.osm.pbf ;;
   ohm)
