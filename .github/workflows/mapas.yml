@@ -2,6 +2,10 @@ name: Fazer os mapas
 on:
   workflow_dispatch:
     inputs:
+      quais:
+        description: 'Só estas regiões, separadas por vírgulas (ex.: Portugal, Espanha). Vazio: todas'
+        type: string
+        default: ''
       so:
         description: Só as regiões que falharam ou ainda faltam
         type: boolean
@@ -23,8 +27,15 @@ jobs:
       - id: l
         env:
           SO: ${{ inputs.so }}
+          QUAIS: ${{ inputs.quais }}
           SITE: https://${{ github.repository_owner }}.github.io/${{ github.event.repository.name }}
         run: |
+          if [ -n "${QUAIS//[ ,]/}" ]; then # escolhidas à mão, pelo nome ou pelo código
+            R=$(jq -c --arg q "$QUAIS" '($q | ascii_downcase | split(",") | map(gsub("^\\s+|\\s+$"; "")) | map(select(. != ""))) as $q | ($q - (map(.f, .nome) | map(ascii_downcase))) as $mal | if $mal != [] then "Não conheço: \($mal | join(", ")). Usa os nomes de regioes.json.\n" | halt_error(1) else map(select((.f, .nome | ascii_downcase) as $n | $q | index($n))) | unique_by(.f) end' regioes.json 2> erro.txt) || { echo "::error::$(cat erro.txt)"; exit 1; }
+            echo "Vou fazer: $(jq -r 'map(.nome) | join(", ")' <<< "$R")"
+            echo "regioes=$R" >> "$GITHUB_OUTPUT"
+            exit 0
+          fi
           echo '{"regioes":[]}' > indice.json
           if [ "$SO" = true ]; then curl -fsSL --retry 4 --retry-all-errors -o indice.json "$SITE/indice.json" || { echo "::error::Não consegui ler $SITE/indice.json. Corre primeiro sem o visto."; exit 1; }; fi
           R=$(jq -c --arg so "$SO" --slurpfile i indice.json '($i[0].regioes | map(.f)) as $tem | ($i[0].falharam // []) as $mal | map(select($so != "true" or (.f | IN($tem[]) | not) or (.f | IN($mal[]))))' regioes.json)
@@ -74,7 +85,7 @@ jobs:
           path: site
           merge-multiple: true
       - env:
-          SO: ${{ inputs.so }}
+          SO: ${{ inputs.so || inputs.quais != '' }} # as que não se pediram ficam como estão no site
         run: mkdir -p site && python3 junta.py site "${{ steps.c.outputs.base_url }}"
       - uses: actions/upload-pages-artifact@v5
         with:
