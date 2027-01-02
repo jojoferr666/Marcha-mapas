@@ -1,7 +1,7 @@
 """Faz o mapa de vias de uma região: python faz.py entrada.osm.pbf saida.pmtiles "Nome" [--ohm]
 
 Cada azulejo (nível 10) é uma lista JSON de vias:
-  [número, estado, tipo, serviço, nível, km/h, bitola, [lat, lon, diferenças…], texto]
+  [número, estado, tipo, serviço, nível, km/h, bitola, [lat, lon, diferenças…], texto, 1 se for de alta velocidade]
 estado: 0 em uso, 1 em construção, 2 planeada, 3 desativada, 4 sem carris, 5 demolida. As coordenadas são graus × 1e6.
 Uma via que passa por vários azulejos vai inteira em todos; quem lê junta-as pelo número.
 Com --ohm lê o OpenHistoricalMap e guarda só as linhas que já acabaram.
@@ -44,6 +44,10 @@ def nivel(t):
     return inteiro(t.get('layer')) or (-1 if t.get('tunnel', 'no') != 'no' else 1 if t.get('bridge', 'no') != 'no' else 0)
 
 
+def alta(t):
+    return any(t.get(k) == 'yes' for k in ('highspeed', *(f'{e}:highspeed' for e in ESTADOS)))
+
+
 def azulejo(lat, lon):
     n = 1 << Z
     s = math.asinh(math.tan(math.radians(max(-85, min(85, lat)))))
@@ -77,6 +81,8 @@ def le(entrada, ohm):
         v = [w.id, e[0], TIPOS.index(e[1]), t.get('service', ''), nivel(t), vmax(t.get('maxspeed')), t.get('gauge', ''), cs]
         if e[0] and nome:
             v.append(nome[:80])
+        if alta(t):
+            v += [''] * (9 - len(v)) + [1]
         s = json.dumps(v, ensure_ascii=False, separators=(',', ':'))
         for k in {azulejo(*q) for q in p}:
             az.setdefault(k, []).append(s)
@@ -111,6 +117,7 @@ def confere():
     assert estado({'railway': 'proposed', 'proposed': 'rail'}) == (2, 'rail')
     assert estado({'abandoned:railway': 'rail', 'highway': 'cycleway'}) == (4, 'rail')
     assert estado({'railway': 'razed'}) == (5, 'rail') and estado({'railway': 'platform'}) is None and estado({'railway': 'construction'}) is None
+    assert alta({'highspeed': 'yes'}) and alta({'proposed:highspeed': 'yes'}) and not alta({'highspeed': 'no'})
     assert azulejo(48.8566, 2.3522) == (518, 352) and vmax('60 mph') == 97 and nivel({'tunnel': 'yes'}) == -1 and nivel({'layer': '-3'}) == -3
 
 
